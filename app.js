@@ -123,8 +123,8 @@ function taskRow(t,ctx){
 
 // nagłówek: lampek i prezentów przybywa razem ze zrobionymi etapami; wybór scenerii jest zapamiętany w tym telefonie
 const HD=(()=>{try{return JSON.parse(localStorage.swietaNaglowek||'{}')}catch{return{}}})();let hs,hp=0;
-function head(){hs=scena($('#scena'),['salon','noc','zloto'].includes(HD.s)?HD.s:'salon',{kolor:HD.k});hs.set(hp);
-  html('#hdS',[['salon','Salon'],['noc','Śnieżna noc'],['zloto','Złote światła']].map(([i,l])=>`<button type="button" data-act="hd" data-id="${i}" data-f="s" aria-pressed="${(HD.s||'salon')===i}">${l}</button>`).join(''));
+function head(){hs=scena($('#scena'),['salon','noc','zloto'].includes(HD.s)?HD.s:'noc',{kolor:HD.k});hs.set(hp);
+  html('#hdS',[['noc','Śnieżna noc'],['salon','Salon'],['zloto','Złote światła']].map(([i,l])=>`<button type="button" data-act="hd" data-id="${i}" data-f="s" aria-pressed="${(HD.s||'noc')===i}">${l}</button>`).join(''));
   html('#hdK',[['','Ciepłe'],['1','Kolorowe']].map(([i,l])=>`<button type="button" data-act="hd" data-id="${i}" data-f="k" aria-pressed="${(HD.k||'')===i}">${l}</button>`).join(''))}
 // po odhaczeniu lista czeka chwilę, żeby ptaszek zdążył się narysować, a wiersz nie uciekł spod palca
 let hold=0,ht;const calm=()=>{hold=Date.now()+520};
@@ -299,6 +299,6 @@ let day0=today();setInterval(()=>{if(today()!==day0){day0=today();render()}},600
 })();
 
 // sprawdza, czy na serwerze jest nowsza wersja, i proponuje odświeżenie (samo nie przeładowuje, żeby nie skasować wpisywanego tekstu)
-{const V=6,b=document.getElementById('upd');let last=0;
+{const V=7,b=document.getElementById('upd');let last=0;
 const chk=async()=>{if(document.hidden||Date.now()-last<60000)return;last=Date.now();try{const v=(await(await fetch('version.json?t='+last,{cache:'no-store'})).json()).v;if(v>V){b.hidden=false;document.getElementById('updB').onclick=()=>location.replace(location.pathname+'?v='+v+location.hash)}}catch{}};
 chk();setInterval(chk,300000);document.addEventListener('visibilitychange',chk);addEventListener('focus',chk)}
