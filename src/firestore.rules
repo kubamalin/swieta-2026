@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // TU WPISZ SWÓJ ADRES GMAIL (małymi literami)
+    function ownerMail() { return 'TWOJ.ADRES@gmail.com'; }
+
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+    function mail() { return request.auth.token.email.lower(); }
+    function isOwner() { return signedIn() && mail() == ownerMail(); }
+    function card(app) { return /databases/$(database)/documents/apps/$(app)/access/$(mail()); }
+    function canRead(app) { return isOwner() || (signedIn() && exists(card(app))); }
+    function canEdit(app) {
+      return isOwner() || (signedIn() && exists(card(app)) && get(card(app)).data.role == 'edit');
+    }
+
+    // lista osób: zarządza nią tylko właściciel, każdy widzi najwyżej swój wpis
+    match /apps/{app}/access/{who} {
+      allow read: if isOwner() || (signedIn() && who == mail());
+      allow write: if isOwner();
+    }
+    // dane aplikacji
+    match /apps/{app}/{col}/{id} {
+      allow read: if col != 'access' && canRead(app);
+      allow write: if col != 'access' && canEdit(app);
+    }
+  }
+}
