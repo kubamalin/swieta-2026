@@ -196,7 +196,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-weight:700;padding:0;margin-bot
 <div id="toast" popover="manual" role="status"><span></span><button type="button">Cofnij</button></div>
 
 <script>
-{
+(()=>{
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const FEST=[['2026-12-24','Wigilia'],['2026-12-25','Pierwszy dzień świąt'],['2026-12-26','Drugi dzień świąt']], FN=Object.fromEntries(FEST), LAST='2026-12-23';
 const MEALS=['Śniadanie','Przystawki','Obiad','Kolacja','Ciasta','Nalewki'], PARTS=['rano','przed śniadaniem','w ciągu dnia','przed podaniem','wieczorem'];
@@ -429,9 +429,9 @@ function reopen(){const f=pend;if(!f||cur){pend=null;return}pend=null;f.kind==='
     render();if(live){reopen();if(!seen){seen=1;const st=$('#strip'),n=st.querySelector('.now');if(n)st.scrollLeft=n.offsetLeft-st.offsetLeft-4}}},()=>{clearTimeout(slow);live=false;msg('Połączenie z danymi zostało przerwane. Otwórz stronę ponownie.')});
 })();
 let day0=today();setInterval(()=>{if(today()!==day0){day0=today();render()}},60000);
-}
+})();
 </script>
-<script src="config.js"></script>
-<script src="cloud.js"></script>
+<script src="config.js?v=2"></script>
+<script src="cloud.js?v=2"></script>
 </body>
 </html>
