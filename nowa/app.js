@@ -121,9 +121,11 @@ function taskRow(t,ctx){
   const sub=[late?'<span class="late">Zaległe</span>':'',ctx==='d'&&t.date?cap(long(t.date)):'',esc(t.part||''),t.time?'godz. '+esc(t.time):''].filter(Boolean).join(', ');
   return`<div class="row" data-k="r${ctx}${i}"><input type="checkbox" id="${c}" data-k="${c}" data-task="${i}"${t.done?' checked':''}><div class="tx"><label for="${c}"><b>${esc(t.title)}</b>${sub?`<span class="sub">${sub}</span>`:''}${t.note?`<span class="sub${ctx==='d'?'':' clamp'}">${esc(t.note)}</span>`:''}${t.done&&t.doneBy?sig(t.doneBy,t.doneAt):''}</label>${d&&ctx!=='d'?`<button class="rec" data-act="dish" data-id="${esc(t.dishId)}">${ic('book')}${esc(d.name)}</button>`:''}</div><span class="av${t.who?'':' no'}" style="--c:${t.who?pc(t.who):'none'}"><i aria-hidden="true">${t.who?ini(t.who):ic('user')}</i><select data-who="${i}" aria-label="Kto robi: ${esc(t.title)}">${whoOpts(t.who)}</select></span><button class="more" data-act="task-edit" data-id="${i}" aria-label="Edytuj: ${esc(t.title)}">${ic('more')}</button></div>`}
 
-const BC=['#ef5a62','#ffd166','#8fd0ff'],BP=[[100,168],[50,192],[150,192],[76,180],[124,178],[88,198],[113,196],[62,138],[138,138],[100,113],[82,128],[119,126],[100,144],[72,87],[128,87],[100,60],[89,77],[111,80]];
-$('#bulbs').innerHTML=BP.map(([x,y],i)=>`<g style="--c:${BC[i%3]}"><circle class="b" cx="${x}" cy="${y}" r="5.5"/><circle class="h" cx="${x}" cy="${y}" r="11"/></g>`).join('');
-$('#snow').innerHTML=Array.from({length:16},(_,i)=>`<i style="left:${(i*37+5)%100}%;--s:${3+i*7%5}px;--n:${i*29%80};--d:${15+i*5%13}s;--w:-${i*3.7%26}s"></i>`).join('');
+// nagłówek: lampek i prezentów przybywa razem ze zrobionymi etapami; wybór scenerii jest zapamiętany w tym telefonie
+const HD=(()=>{try{return JSON.parse(localStorage.swietaNaglowek||'{}')}catch{return{}}})();let hs,hp=0;
+function head(){hs=scena($('#scena'),['salon','noc','zloto'].includes(HD.s)?HD.s:'salon',{kolor:HD.k});hs.set(hp);
+  html('#hdS',[['salon','Salon'],['noc','Śnieżna noc'],['zloto','Złote światła']].map(([i,l])=>`<button type="button" data-act="hd" data-id="${i}" data-f="s" aria-pressed="${(HD.s||'salon')===i}">${l}</button>`).join(''));
+  html('#hdK',[['','Ciepłe'],['1','Kolorowe']].map(([i,l])=>`<button type="button" data-act="hd" data-id="${i}" data-f="k" aria-pressed="${(HD.k||'')===i}">${l}</button>`).join(''))}
 // po odhaczeniu lista czeka chwilę, żeby ptaszek zdążył się narysować, a wiersz nie uciekł spod palca
 let hold=0,ht;const calm=()=>{hold=Date.now()+520};
 const exp=new Set;
@@ -132,7 +134,7 @@ function render(){
   const T=tasks(),D=dishes(),P=shop(),td=today();
   const left=Math.round((dt('2026-12-24')-dt(td))/864e5);
   $('#count').textContent=left>1?`Do Wigilii zostało ${left} ${pl(left,'dzień','dni','dni')}`:left===1?'Wigilia jutro':left===0?'Dziś Wigilia':FN[td]||'Było, smakowało';
-  bar('#pDone',T.filter(t=>t.done).length,T.length);{const n=T.filter(t=>t.done).length,l=T.length?Math.ceil(n/T.length*BP.length):0;document.querySelectorAll('#bulbs .b').forEach((b,i)=>b.classList.toggle('on',i<l))}bar('#pBuy',P.filter(p=>p.ok).length,P.length);
+  bar('#pDone',T.filter(t=>t.done).length,T.length);if(live){hp=T.length?T.filter(t=>t.done).length/T.length:0;hs.set(hp)}bar('#pBuy',P.filter(p=>p.ok).length,P.length);
   // dni
   const set=new Set(T.map(t=>t.date).filter(Boolean));D.forEach(d=>(d.days||[]).forEach(x=>set.add(x)));
   for(let d=td<'2026-12-20'?'2026-12-20':td>'2026-12-24'?'2026-12-24':td;d<='2026-12-26';d=plus(d,1))set.add(d);
@@ -226,6 +228,7 @@ const A={
   fold:b=>{const i=b.dataset.id;exp.has(i)?exp.delete(i):exp.add(i);render()},
   mgo:b=>{if(view()!=='menu'){pos.menu=0;location.hash='menu'}setTimeout(()=>document.getElementById('m-'+b.dataset.id)?.scrollIntoView({behavior:soft()}),view()==='menu'?0:80)},
   wfil:b=>{wF=b.dataset.id;try{localStorage.swietaKto=wF}catch{}render()},
+  hd:b=>{HD[b.dataset.f]=b.dataset.id;try{localStorage.swietaNaglowek=JSON.stringify(HD)}catch{}head()},
   sday:b=>{sDay=b.dataset.id;try{localStorage.swieta=JSON.stringify({g:$('#grpBy').value,d:sDay})}catch{}render()},
   go:b=>{if(wF&&!document.getElementById('d-'+b.dataset.id)){wF='';try{localStorage.swietaKto=''}catch{}render()}if(view()!=='plan')location.hash='plan';setTimeout(()=>document.getElementById('d-'+b.dataset.id)?.scrollIntoView({behavior:soft()}),20)},
   mul:b=>{const d=clean(S.dishes.get(b.dataset.id)),x=b.dataset.day,c=x?d.split[x]:d.scale||1,n=Math.max(.5,c+ +b.dataset.n);if(n===c)return;if(x){d.split[x]=n;d.scale=Object.values(d.split).reduce((a,q)=>a+q,0)}else d.scale=n;put('dishes/'+b.dataset.id,d)},
@@ -283,7 +286,7 @@ function reopen(){const f=pend;if(!f||cur){pend=null;return}pend=null;f.kind==='
 (async()=>{
   try{const p=JSON.parse(localStorage.swieta||'{}');if(p.g)$('#grpBy').value=p.g;sDay=p.d||''}catch{}
   try{wF=localStorage.swietaKto||''}catch{}
-  route();render();
+  head();route();render();
   const slow=setTimeout(()=>msg('Nie mogę się jeszcze połączyć z danymi. Próbuję dalej.'),10000);
   db=await(window.claude?.use?.('db')??null);
   if(!db){clearTimeout(slow);return msg('Dane są niedostępne. Odśwież stronę.')}
@@ -296,6 +299,6 @@ let day0=today();setInterval(()=>{if(today()!==day0){day0=today();render()}},600
 })();
 
 // sprawdza, czy na serwerze jest nowsza wersja, i proponuje odświeżenie (samo nie przeładowuje, żeby nie skasować wpisywanego tekstu)
-{const V=5,b=document.getElementById('upd');let last=0;
+{const V=6,b=document.getElementById('upd');let last=0;
 const chk=async()=>{if(document.hidden||Date.now()-last<60000)return;last=Date.now();try{const v=(await(await fetch('version.json?t='+last,{cache:'no-store'})).json()).v;if(v>V){b.hidden=false;document.getElementById('updB').onclick=()=>location.replace(location.pathname+'?v='+v+location.hash)}}catch{}};
 chk();setInterval(chk,300000);document.addEventListener('visibilitychange',chk);addEventListener('focus',chk)}
