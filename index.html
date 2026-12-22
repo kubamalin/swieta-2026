@@ -29,6 +29,7 @@ button{cursor:pointer}[hidden]{display:none!important}
 <style>
 #gate{position:fixed;inset:0;z-index:50;background:var(--flakes) var(--bg);display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center}
 #gate h1{font-size:40px}#gate p{max-width:40ch;color:var(--dim);overflow-wrap:anywhere}#gate div{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#upd{position:fixed;z-index:40;inset:auto 12px 14px;margin:auto;width:fit-content;display:flex;gap:14px;align-items:center;background:var(--soft);border:1.5px solid var(--acc);border-radius:28px;padding:8px 8px 8px 20px;box-shadow:0 4px 18px #030b1f}
 #acc{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;color:var(--dim);font-size:15px;padding-bottom:28px}#acc span{overflow-wrap:anywhere;margin-right:auto}
 .accR{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.accR span{overflow-wrap:anywhere}.accR .fld{width:auto}
 #accF{display:flex;flex-wrap:wrap;gap:10px}#accF input{flex:1 1 220px}#accF select{flex:1 1 150px;width:auto}#accM{min-height:24px;color:var(--ok)}
@@ -166,6 +167,7 @@ footer{height:130px;position:relative;overflow:hidden}footer svg{position:absolu
 <div id="shopList"><p class="none">Wczytuję listę…</p></div>
 </section>
 </main>
+<div id="upd" hidden><span>Jest nowa wersja aplikacji.</span><button class="btn go" id="updB">Odśwież</button></div>
 <div id="acc" class="in" hidden><span id="accWho"></span><button class="btn sm" id="accNm">Zmień imię</button><button class="btn sm" id="accB" hidden>Kto ma dostęp</button><button class="btn sm" id="accOut">Wyloguj</button></div>
 <dialog id="nmD" aria-labelledby="nmT"><div class="dh"><h2 id="nmT">Twoje imię</h2><button type="button" id="nmX">Zamknij</button></div><div class="db"><form id="nmF" class="db" style="padding:0"><label class="lb">Tak podpisze Cię aplikacja<input class="fld" id="nmI" required maxlength="24" autocomplete="off"></label><p id="nmM" class="hint" role="status" hidden></p><div class="act"><button class="btn go">Zapisz</button></div></form></div></dialog>
 <dialog id="accD" aria-labelledby="accT"><div class="dh"><h2 id="accT">Kto ma dostęp</h2><button type="button" id="accX">Zamknij</button></div><div class="db">
@@ -454,7 +456,13 @@ function reopen(){const f=pend;if(!f||cur){pend=null;return}pend=null;f.kind==='
 let day0=today();setInterval(()=>{if(today()!==day0){day0=today();render()}},60000);
 })();
 </script>
-<script src="config.js?v=3"></script>
-<script src="cloud.js?v=3"></script>
+<script>
+// sprawdza, czy na serwerze jest nowsza wersja, i proponuje odświeżenie (samo nie przeładowuje, żeby nie skasować wpisywanego tekstu)
+{const V=4,b=document.getElementById('upd');let last=0;
+const chk=async()=>{if(document.hidden||Date.now()-last<60000)return;last=Date.now();try{const v=(await(await fetch('version.json?t='+last,{cache:'no-store'})).json()).v;if(v>V){b.hidden=false;document.getElementById('updB').onclick=()=>location.replace(location.pathname+'?v='+v+location.hash)}}catch{}};
+chk();setInterval(chk,300000);document.addEventListener('visibilitychange',chk);addEventListener('focus',chk)}
+</script>
+<script src="config.js?v=4"></script>
+<script src="cloud.js?v=4"></script>
 </body>
 </html>

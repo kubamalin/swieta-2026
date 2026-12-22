@@ -11,3 +11,5 @@
 W repozytorium nie ma danych: przepisy i listy są w Firestore.
 
 Budowanie: `npx esbuild src/cloud.js --bundle --minify --format=iife --target=es2020 --outfile=cloud.js`
+
+Przy każdej nowej wersji zwiększ o 1: `V` w `index.html`, `version.json` i `?v=` przy skryptach. Otwarte apki same zaproponują odświeżenie.
