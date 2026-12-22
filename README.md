@@ -3,6 +3,7 @@
 Świąteczny planer: terminarz, menu z przepisami i lista zakupów. Strona działa na GitHub Pages, a wspólne dane i logowanie na Firebase.
 
 - `index.html` – aplikacja
+- osoby: kto robi dany etap i kto co odhaczył (kolekcja `people`)
 - `config.js` – dane projektu Firebase (nie są tajne, dostępu pilnują reguły Firestore)
 - `cloud.js` – zbudowany z `src/cloud.js` i pakietu `firebase` 13.5.0
 - `src/firestore.rules` – wzór reguł dostępu, bez adresu właściciela

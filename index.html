@@ -109,7 +109,12 @@ footer{height:130px;position:relative;overflow:hidden}footer svg{position:absolu
 .row label b{font-weight:700}.row .sub{display:block;color:var(--dim);font-size:14.500px;line-height:1.4}
 .row.ok label>b{text-decoration:line-through;color:var(--dim)}
 .row .ed{border:0;background:none;color:var(--link);min-height:44px;padding:0 6px;font-size:15px}
-.late,.row .late{color:var(--warn);font-weight:700}
+.late,.row #wseg button{flex:0 1 auto}
+.wl{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding-bottom:6px}
+.who{appearance:none;min-height:36px;max-width:180px;border:1.5px dashed var(--line);border-radius:18px;background:none;color:var(--dim);padding:4px 14px;font-size:16px;cursor:pointer}
+.who.on{border:1.5px solid var(--c);color:var(--c);font-weight:700}.who option{background:var(--bg);color:var(--ink)}
+.sig{font-size:14.500px;color:var(--c)}.sig::before{content:"";display:inline-block;width:6px;height:11px;border:solid var(--c);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 9px 2px 3px}
+.late{color:var(--warn);font-weight:700}
 .add{margin-top:6px}
 .none{color:var(--dim);padding:8px 0}
 @media(max-width:620px){.day{grid-template-columns:1fr}.day h2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}.day h2 b{display:inline;font-size:46px;margin:0}.day h2 em{margin:0}nav .in{gap:16px}nav .btn{padding-inline:13px}header .in{padding-top:22px}.prog{gap:20px}#strip{margin-top:18px}}
@@ -119,6 +124,7 @@ footer{height:130px;position:relative;overflow:hidden}footer svg{position:absolu
 <main class="in">
 <section id="v-plan">
 <div class="empty" id="empty" hidden><h2>Tu jeszcze nic się nie gotuje</h2><p>Dodaj pierwsze danie: składniki trafią na listę zakupów, a etapy do planu.</p><button class="btn go" data-act="dish-new">Dodaj pierwsze danie</button></div>
+<div class="seg" id="wseg" role="group" aria-label="Czyje etapy"></div>
 <div id="noterm" style="margin-bottom:18px"></div>
 <div id="planList"><p class="none">Wczytuję plan…</p></div>
 </section>
@@ -160,7 +166,8 @@ footer{height:130px;position:relative;overflow:hidden}footer svg{position:absolu
 <div id="shopList"><p class="none">Wczytuję listę…</p></div>
 </section>
 </main>
-<div id="acc" class="in" hidden><span id="accWho"></span><button class="btn sm" id="accB" hidden>Kto ma dostęp</button><button class="btn sm" id="accOut">Wyloguj</button></div>
+<div id="acc" class="in" hidden><span id="accWho"></span><button class="btn sm" id="accNm">Zmień imię</button><button class="btn sm" id="accB" hidden>Kto ma dostęp</button><button class="btn sm" id="accOut">Wyloguj</button></div>
+<dialog id="nmD" aria-labelledby="nmT"><div class="dh"><h2 id="nmT">Twoje imię</h2><button type="button" id="nmX">Zamknij</button></div><div class="db"><form id="nmF" class="db" style="padding:0"><label class="lb">Tak podpisze Cię aplikacja<input class="fld" id="nmI" required maxlength="24" autocomplete="off"></label><p id="nmM" class="hint" role="status" hidden></p><div class="act"><button class="btn go">Zapisz</button></div></form></div></dialog>
 <dialog id="accD" aria-labelledby="accT"><div class="dh"><h2 id="accT">Kto ma dostęp</h2><button type="button" id="accX">Zamknij</button></div><div class="db">
 <form id="accF"><input class="fld" id="accE" type="email" required placeholder="adres konta Google" aria-label="Adres konta Google" autocomplete="off"><select class="fld" id="accN" aria-label="Uprawnienia"><option value="edit">Może edytować</option><option value="view">Tylko podgląd</option></select><button class="btn go">Dodaj</button></form>
 <p id="accM" role="status"></p><div id="accL"></div>
@@ -239,12 +246,22 @@ const fmt=(s,o)=>dt(s).toLocaleDateString('pl-PL',o), long=s=>fmt(s,{weekday:'lo
 const cap=s=>s[0].toUpperCase()+s.slice(1), pl=(n,a,b,c)=>n===1?a:n%10>1&&n%10<5&&!(n%100>11&&n%100<15)?b:c;
 
 let db=null,live=false,seen=0;
-const S={dishes:new Map,tasks:new Map,products:new Map,extras:new Map}, got={};
+const S={dishes:new Map,tasks:new Map,products:new Map,extras:new Map,people:new Map}, got={};
 const dishes=()=>[...S.dishes].map(([id,d])=>({id,...d})).sort((a,b)=>KINDS.indexOf(a.kind)-KINDS.indexOf(b.kind)||String(a.name).localeCompare(b.name,'pl'));
 const tasks=()=>[...S.tasks].map(([id,t])=>({id,...t})).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')||po(a)-po(b)||(a.time||'99').localeCompare(b.time||'99')||(a.created||0)-(b.created||0));
 const po=t=>{const i=PARTS.indexOf(t.part);return i<0?2:i};
 const mealOf=(d,x)=>(d.meals||{})[x]||'';
 const byMeal=(l,x)=>[...MEALS,''].map(m=>[m,l.filter(d=>MEALS.includes(mealOf(d,x))?mealOf(d,x)===m:!m)]).filter(g=>g[1].length);
+// osoby: people/<mail> = {name}; w etapie who = mail, 'all' (razem) albo '' ; doneBy/doneAt = kto i kiedy odhaczył
+let me='';
+const ppl=()=>[...S.people].map(([id,p])=>({id,...p})).filter(p=>!p.off).sort((a,b)=>(b.id===me)-(a.id===me)||String(a.name).localeCompare(b.name,'pl'));
+const pn=id=>id==='all'?'Razem':S.people.get(id)?.name||String(id).split('@')[0];
+const PC=['#ffd166','#ff9dba','#8fd0ff','#86e3b0','#d7b8ff','#ffb27a'], pc=id=>id==='all'?'#eef4ff':PC[Math.max(0,[...S.people.keys()].sort().indexOf(id))%PC.length];
+const whoOpts=v=>[['','Kto?'],...ppl().map(p=>[p.id,p.name]),['all','Razem'],...(v&&v!=='all'&&!ppl().some(p=>p.id===v)?[[v,pn(v)]]:[])].map(([i,n])=>`<option value="${esc(i)}"${i===(v||'')?' selected':''}>${esc(n)}</option>`).join('');
+const when=t=>{const d=new Date(t),h=d.toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'});return(ymd(d)===today()?'dziś':d.toLocaleDateString('pl-PL',{day:'numeric',month:'numeric'}))+' '+h};
+const sig=(u,t)=>u?`<span class="sig" style="--c:${pc(u)}">${esc(pn(u))}${t?', '+esc(when(t)):''}</span>`:'';
+let wF='';
+const mine=t=>!wF||(wF==='-'?!t.who:t.who===wF||t.who==='all');
 const tOf=id=>tasks().filter(t=>t.dishId===id);
 
 // zapis: po jednym naraz na dokument
@@ -293,8 +310,8 @@ const bar=(id,a,b)=>{const e=$(id);e.querySelector('b').textContent=a+'/'+b;e.qu
 
 function taskRow(t,ctx){
   const d=S.dishes.get(t.dishId),late=!t.done&&t.date&&t.date<today(),c='c'+ctx+t.id;
-  const sub=[ctx==='d'&&t.date?cap(long(t.date)):'',esc(t.part||''),t.time?'godz. '+esc(t.time):'',esc(t.who||''),late?`<span class="late">zaległe</span>`:'',esc(t.note||'')].filter(Boolean).join(', ');
-  return`<div class="row${t.done?' ok':''}"><input type="checkbox" id="${esc(c)}" data-k="${esc(c)}" data-task="${esc(t.id)}"${t.done?' checked':''}><label for="${esc(c)}"><b>${esc(t.title)}</b>${sub?`<span class="sub">${sub}</span>`:''}${d&&ctx!=='d'?`<span class="sub"><button class="lnk" data-act="dish" data-id="${esc(t.dishId)}" data-k="l${esc(t.id)}">${esc(d.name)}</button></span>`:''}</label><button class="ed" data-act="task-edit" data-id="${esc(t.id)}" data-k="e${ctx}${esc(t.id)}" aria-label="Edytuj: ${esc(t.title)}">Edytuj</button></div>`}
+  const sub=[ctx==='d'&&t.date?cap(long(t.date)):'',esc(t.part||''),t.time?'godz. '+esc(t.time):'',late?`<span class="late">zaległe</span>`:'',esc(t.note||'')].filter(Boolean).join(', ');
+  return`<div class="row${t.done?' ok':''}"><input type="checkbox" id="${esc(c)}" data-k="${esc(c)}" data-task="${esc(t.id)}"${t.done?' checked':''}><label for="${esc(c)}"><b>${esc(t.title)}</b>${sub?`<span class="sub">${sub}</span>`:''}${d&&ctx!=='d'?`<span class="sub"><button class="lnk" data-act="dish" data-id="${esc(t.dishId)}" data-k="l${esc(t.id)}">${esc(d.name)}</button></span>`:''}</label><button class="ed" data-act="task-edit" data-id="${esc(t.id)}" data-k="e${ctx}${esc(t.id)}" aria-label="Edytuj: ${esc(t.title)}">Edytuj</button><div class="wl"><select class="who${t.who?' on':''}" style="--c:${t.who?pc(t.who):''}" data-who="${esc(t.id)}" data-k="w${ctx}${esc(t.id)}" aria-label="Kto robi: ${esc(t.title)}">${whoOpts(t.who)}</select>${t.done&&t.doneBy?sig(t.doneBy,t.doneAt):''}</div></div>`}
 
 const BC=['#ef5a62','#ffd166','#8fd0ff'],BP=[[100,168],[50,192],[150,192],[76,180],[124,178],[88,198],[113,196],[62,138],[138,138],[100,113],[82,128],[119,126],[100,144],[72,87],[128,87],[100,60],[89,77],[111,80]];
 $('#bulbs').innerHTML=BP.map(([x,y],i)=>`<g style="--c:${BC[i%3]}"><circle class="b" cx="${x}" cy="${y}" r="5.5"/><circle class="h" cx="${x}" cy="${y}" r="11"/></g>`).join('');
@@ -311,9 +328,11 @@ function render(){
   html('#strip',days.map(d=>{const n=T.filter(t=>t.date===d),k=n.filter(t=>!t.done).length;return`<button data-act="go" data-id="${esc(d)}" data-k="s${esc(d)}" class="${FN[d]?'fest':''}${d===td?' now':''}"><small>${d===td?'dziś':fmt(d,{weekday:'short'})}</small><b>${dt(d).getDate()}</b><small>${k?k+' '+pl(k,'etap','etapy','etapów'):n.length?'gotowe':FN[d]?(d==='2026-12-24'?'Wigilia':'święto'):'wolne'}</small></button>`}).join(''));
   $('#empty').hidden=!live||!!(D.length||T.length);
   const nt=D.filter(d=>!T.some(t=>t.dishId===d.id)),un=T.filter(t=>!t.date);
-  html('#noterm',(nt.length?`<div class="serve"><strong>Bez terminu przygotowania:</strong>${nt.map(d=>`<button class="lnk" data-act="task-new" data-dish="${esc(d.id)}" data-k="n${esc(d.id)}">${esc(d.name)}</button>`).join(', ')}</div>`:'')+un.map(t=>taskRow(t,'u')).join(''));
-  if(live)html('#planList',days.map(d=>{const s=D.filter(x=>(x.days||[]).includes(d)),n=T.filter(t=>t.date===d);
-    return`<article class="day" id="d-${esc(d)}"><h2><b>${dt(d).getDate()}</b><span>${cap(fmt(d,{weekday:'long'}))}${dt(d).getMonth()!==11?', '+fmt(d,{month:'long'}):''}</span> ${FN[d]?`<em>${FN[d]}</em>`:d===td?'<em>Dziś</em>':''}</h2><div>${s.length?`<div class="serve">${byMeal(s,d).map(([m,l])=>`<p><strong>${m||'Na stole'}:</strong>${l.map(x=>`<button class="lnk" data-act="dish" data-id="${esc(x.id)}" data-k="t${esc(d+x.id)}">${esc(x.name)}</button>`).join(', ')}</p>`).join('')}</div>`:''}${n.map(t=>taskRow(t,'p')).join('')||(FN[d]&&s.length?'':'<p class="none">Nic nie zaplanowano.</p>')}<button class="lnk add" data-act="task-new" data-date="${esc(d)}" data-k="a${esc(d)}">Dodaj etap</button></div></article>`}).join(''));
+  html('#noterm',(nt.length&&!wF?`<div class="serve"><strong>Bez terminu przygotowania:</strong>${nt.map(d=>`<button class="lnk" data-act="task-new" data-dish="${esc(d.id)}" data-k="n${esc(d.id)}">${esc(d.name)}</button>`).join(', ')}</div>`:'')+un.filter(mine).map(t=>taskRow(t,'u')).join(''));
+  if(wF&&wF!=='-'&&!ppl().some(p=>p.id===wF)&&live)wF='';
+  if(live)html('#wseg',[['','Wszystkie'],...ppl().map(p=>[p.id,p.id===me?'Moje':p.name]),['-','Bez osoby']].map(([i,l])=>{const f=wF;wF=i;const n=T.filter(t=>!t.done&&mine(t)).length;wF=f;return`<button data-act="wfil" data-id="${esc(i)}" data-k="wf${esc(i)}" aria-pressed="${i===wF}" title="Do zrobienia: ${n}">${esc(l)}<small>${n}</small></button>`}).join(''));
+  if(live)html('#planList',days.filter(d=>!wF||T.some(t=>t.date===d&&mine(t))).map(d=>{const s=wF?[]:D.filter(x=>(x.days||[]).includes(d)),n=T.filter(t=>t.date===d&&mine(t));
+    return`<article class="day" id="d-${esc(d)}"><h2><b>${dt(d).getDate()}</b><span>${cap(fmt(d,{weekday:'long'}))}${dt(d).getMonth()!==11?', '+fmt(d,{month:'long'}):''}</span> ${FN[d]?`<em>${FN[d]}</em>`:d===td?'<em>Dziś</em>':''}</h2><div>${s.length?`<div class="serve">${byMeal(s,d).map(([m,l])=>`<p><strong>${m||'Na stole'}:</strong>${l.map(x=>`<button class="lnk" data-act="dish" data-id="${esc(x.id)}" data-k="t${esc(d+x.id)}">${esc(x.name)}</button>`).join(', ')}</p>`).join('')}</div>`:''}${n.map(t=>taskRow(t,'p')).join('')||(FN[d]&&s.length?'':'<p class="none">Nic nie zaplanowano.</p>')}<button class="lnk add" data-act="task-new" data-date="${esc(d)}" data-k="a${esc(d)}">Dodaj etap</button></div></article>`}).join('')||'<p class="none">Tu nie ma żadnych etapów.</p>');
   // menu
   const card=(d,day='')=>{const t=T.filter(x=>x.dishId===d.id),k=t.filter(x=>x.done).length,nx=t.find(x=>!x.done),miss=P.filter(p=>p.src.some(x=>x.id===d.id&&!x.ok)).length;
     return`<button class="dish" data-act="dish" data-id="${esc(d.id)}" data-k="m${esc(day+d.id)}"><b>${esc(d.name)}</b><em class="${t.length&&k===t.length?'done':''}">${t.length?k===t.length?'gotowe':k+' z '+t.length:''}</em><span>${esc(d.kind||'')}${nx&&nx.date?', następny etap '+esc(short(nx.date)):t.length?'':', brak terminu'}</span><span>${!(d.ingredients||[]).length?d.nobuy?'Nic nie trzeba kupować':'Czeka na składniki':miss?'Do kupienia: '+miss+' '+pl(miss,'produkt','produkty','produktów'):'Wszystko kupione'}</span></button>`};
@@ -327,7 +346,7 @@ function render(){
     const L=rows(P),by=$('#grpBy').value,G=new Map;for(const x of L){G.has(x.g)||G.set(x.g,[]);G.get(x.g).push(x)}
     const ks=[...G.keys()].sort(by==='cat'?(a,b)=>CATS.indexOf(a)-CATS.indexOf(b):undefined);
     html('#shopList',ks.map((k,gi)=>{const g=G.get(k);return`<section class="grp${g.length>9?' long':''}"><h3>${esc(by==='cat'?k:k<=td?'Potrzebne już dziś':'Najpóźniej '+long(k))}<small>${g.filter(x=>x.ok).length} z ${g.length}</small></h3>${g.map(x=>{const p=x.p,c='b'+gi+p.k,multi=x.src.length>1;
-      return`<div class="row${x.ok?' ok':''}"><input type="checkbox" id="${c}" data-k="${c}" data-buy="${p.k}" data-src="${esc(x.src.map(q=>q.id).join(' '))}"${x.ok?' checked':''}${x.part?' data-part':''}><label for="${c}"><b>${esc(p.name)}</b><span class="sub">${x.src.map(q=>esc(q.name||'spoza przepisów')+(multi&&showAll(q.need)?' '+esc(showAll(q.need)):'')).join(', ')}</span>${x.part&&showAll(x.miss)?`<span class="sub late">dokup ${esc(showAll(x.miss))}</span>`:''}</label><span class="qty">${esc(showAll(x.need))}</span><button class="ed" data-act="prod" data-id="${p.k}" data-k="p${gi}${p.k}" aria-label="Opcje: ${esc(p.name)}">Opcje</button></div>`}).join('')}</section>`}).join('')||`<p class="none">${P.length?'Wszystko z tego widoku jest kupione.':'Lista wypełni się sama, gdy dodasz dania ze składnikami.'}</p>`);
+      return`<div class="row${x.ok?' ok':''}"><input type="checkbox" id="${c}" data-k="${c}" data-buy="${p.k}" data-src="${esc(x.src.map(q=>q.id).join(' '))}"${x.ok?' checked':''}${x.part?' data-part':''}><label for="${c}"><b>${esc(p.name)}</b><span class="sub">${x.src.map(q=>esc(q.name||'spoza przepisów')+(multi&&showAll(q.need)?' '+esc(showAll(q.need)):'')).join(', ')}</span>${x.part&&showAll(x.miss)?`<span class="sub late">dokup ${esc(showAll(x.miss))}</span>`:''}${(()=>{const B=S.products.get(p.k)?.by||{},m={};for(const q of x.src){const b=B[q.id];if(b&&q.some&&!(m[b.u]>b.t))m[b.u]=b.t}return Object.entries(m).map(([u,t])=>sig(u,t)).join(' ')})()}</label><span class="qty">${esc(showAll(x.need))}</span><button class="ed" data-act="prod" data-id="${p.k}" data-k="p${gi}${p.k}" aria-label="Opcje: ${esc(p.name)}">Opcje</button></div>`}).join('')}</section>`}).join('')||`<p class="none">${P.length?'Wszystko z tego widoku jest kupione.':'Lista wypełni się sama, gdy dodasz dania ze składnikami.'}</p>`);
     document.querySelectorAll('[data-part]').forEach(e=>e.indeterminate=true)}
   if(cur?.kind==='dish')S.dishes.has(cur.id)?viewDish(cur.id):close();
 }
@@ -338,7 +357,7 @@ function open(c,title,body){const same=cur&&cur.kind===c.kind&&cur.id===c.id,y=s
 function close(){cur=null;if(dlg.open)dlg.close()}
 dlg.addEventListener('close',()=>{cur=null});
 dlg.addEventListener('cancel',e=>{if(cur?.dirty){e.preventDefault();toast('Masz niezapisane zmiany. Zapisz albo użyj „Zamknij”.')}});
-dlg.addEventListener('input',()=>{if(cur)cur.dirty=true;if($('#fIng'))preview()});
+dlg.addEventListener('input',()=>{if(cur&&/edit/.test(cur.kind))cur.dirty=true;if($('#fIng'))preview()});
 
 function viewDish(id){const d=S.dishes.get(id);if(!d)return;const k=d.scale||1,sp=d.split,sd=sp?Object.keys(sp).sort():[],am=(i,m)=>i.qty==null?'':esc(nf(i.qty*m)+' '+uf(Math.round(i.qty*m*100)/100,i.unit||'szt.')),dm=x=>fmt(x,{day:'numeric',month:'numeric'}),mul=(n,l,x='')=>`<div class="mul"><span>${l}</span><button data-act="mul" data-id="${esc(id)}" data-day="${x}" data-n="-0.5" data-k="m-${x}" aria-label="Mniej">−</button><b>${nf(n)}</b><button data-act="mul" data-id="${esc(id)}" data-day="${x}" data-n="0.5" data-k="m+${x}" aria-label="Więcej">+</button></div>`,t=tOf(id),st=String(d.recipe||'').split(/\n+/).map(s=>s.replace(/^\s*\d+[.)]\s+/,'').trim()).filter(Boolean);
   open({kind:'dish',id},d.name,`<p class="meta">${[d.kind,...(d.days||[]).map(x=>FN[x]||long(x)),d.serves].filter(Boolean).map(esc).join(', ')}</p>${d.note?`<p class="note">${esc(d.note)}</p>`:''}
@@ -360,10 +379,10 @@ function editDish(id){const d=S.dishes.get(id)||{days:[],kind:'Danie główne'};
 const ingr=()=>$('#fIng').value.split('\n').map(parse).filter(Boolean);
 function preview(){const l=ingr();$('#prev').textContent=l.length?'Odczytano: '+l.map(i=>i.name+(i.qty==null?'':' '+nf(i.qty)+' '+uf(i.qty,i.unit))).join(', '):''}
 
-function editTask(id,pre={}){const t=S.tasks.get(id)||{date:today()>'2026-12-26'?'2026-12-26':today(),...pre},D=dishes(),who=[...new Set(tasks().map(x=>x.who).filter(Boolean))];
+function editTask(id,pre={}){const t=S.tasks.get(id)||{date:today()>'2026-12-26'?'2026-12-26':today(),...pre},D=dishes();
   open({kind:'task-edit',id,pre},id?'Edycja etapu':'Nowy etap',`<form id="fTaskF" class="db" style="padding:0"><label class="lb">Co trzeba zrobić<input class="fld" id="tTitle" required value="${esc(t.title)}" placeholder="np. ugotować wywar, zalać owoce" autocomplete="off"></label>
   <label class="lb">Do którego dania<select class="fld" id="tDish"><option value="">Nie dotyczy dania</option>${D.map(d=>`<option value="${esc(d.id)}"${d.id===t.dishId?' selected':''}>${esc(d.name)}</option>`).join('')}</select></label>
-  <div class="two"><label class="lb">Dzień<input class="fld" type="date" id="tDate" required value="${esc(t.date)}"></label><label class="lb">Pora dnia<select class="fld" id="tPart"><option value="">Dowolna</option>${opts(PARTS,t.part)}</select></label><label class="lb">Godzina, jeśli ważna<input class="fld" type="time" id="tTime" value="${esc(t.time)}"></label><label class="lb">Kto<input class="fld" id="tWho" list="whoL" value="${esc(t.who)}" autocomplete="off"><datalist id="whoL">${who.map(w=>`<option value="${esc(w)}">`).join('')}</datalist></label></div>
+  <div class="two"><label class="lb">Dzień<input class="fld" type="date" id="tDate" required value="${esc(t.date)}"></label><label class="lb">Pora dnia<select class="fld" id="tPart"><option value="">Dowolna</option>${opts(PARTS,t.part)}</select></label><label class="lb">Godzina, jeśli ważna<input class="fld" type="time" id="tTime" value="${esc(t.time)}"></label><label class="lb">Kto robi<select class="fld" id="tWho">${whoOpts(t.who)}</select></label></div>
   <label class="lb">Notatka<input class="fld" id="tNote" value="${esc(t.note)}"></label>
   <div class="act"><button class="btn go">Zapisz etap</button>${id?`<button type="button" class="btn del" data-act="task-del" data-id="${esc(id)}">Usuń</button>`:''}</div></form>`)}
 
@@ -375,8 +394,9 @@ const A={
   close, 'dish-new':()=>editDish(), dish:b=>viewDish(b.dataset.id), 'dish-edit':b=>editDish(b.dataset.id), prod:b=>prod(b.dataset.id),
   'task-new':b=>{const back=cur?.kind==='dish'?cur.id:null,x=b.dataset;editTask(null,{...(x.dish&&{dishId:x.dish}),...(x.date&&{date:x.date})});cur.back=back},
   'task-edit':b=>{const back=cur?.kind==='dish'?cur.id:null;editTask(b.dataset.id);cur.back=back},
+  wfil:b=>{wF=b.dataset.id;try{localStorage.swietaKto=wF}catch{}render()},
   sday:b=>{sDay=b.dataset.id;try{localStorage.swieta=JSON.stringify({g:$('#grpBy').value,h:$('#hide').checked,d:sDay})}catch{}render()},
-  go:b=>{if(view()!=='plan')location.hash='plan';setTimeout(()=>document.getElementById('d-'+b.dataset.id)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}),60)},
+  go:b=>{if(wF&&!document.getElementById('d-'+b.dataset.id)){wF='';try{localStorage.swietaKto=''}catch{}render()}if(view()!=='plan')location.hash='plan';setTimeout(()=>document.getElementById('d-'+b.dataset.id)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}),60)},
   mul:b=>{const d=clean(S.dishes.get(b.dataset.id)),x=b.dataset.day,c=x?d.split[x]:d.scale||1,n=Math.max(.5,c+ +b.dataset.n);if(n===c)return;if(x){d.split[x]=n;d.scale=Object.values(d.split).reduce((a,q)=>a+q,0)}else d.scale=n;put('dishes/'+b.dataset.id,d)},
   split:b=>{const d=clean(S.dishes.get(b.dataset.id));if(d.split)delete d.split;else{d.split=Object.fromEntries(d.days.map(x=>[x,Math.max(.5,(d.scale||1)/d.days.length)]));d.scale=Object.values(d.split).reduce((a,q)=>a+q,0)}put('dishes/'+b.dataset.id,d)},
   'dish-del':async b=>{const id=b.dataset.id,d=clean(S.dishes.get(id)),t=tOf(id).map(({id,...x})=>[id,clean(x)]);close();if(!await put('dishes/'+id))return;t.forEach(([i])=>put('tasks/'+i));toast('Usunięto: '+d.name,()=>{put('dishes/'+id,d);t.forEach(([i,x])=>put('tasks/'+i,x))})},
@@ -389,9 +409,10 @@ $('#exCat').insertAdjacentHTML('beforeend',CATS.map(c=>`<option>${esc(c)}</optio
 const hint=()=>{const p=parse($('#exIn').value);$('#exCat').options[0].textContent=p?'Dział: '+guess(p.name)+' (sam)':'Dział: dobierz sam'};
 $('#exIn').addEventListener('input',hint);
 document.addEventListener('change',e=>{const x=e.target;
-  if(x.dataset.task){const t=S.tasks.get(x.dataset.task);put('tasks/'+x.dataset.task,{...clean(t),done:x.checked}).then(ok=>ok||(x.checked=!!t.done))}
-  else if(x.dataset.buy){const p=shop().find(p=>p.k===x.dataset.buy),ids=x.dataset.src.split(' '),src=p.src.filter(q=>ids.includes(q.id)),was=src.every(q=>q.ok),o=clean(S.products.get(p.k)||{}),got=o.got||{};
-    for(const q of src)if(was)delete got[q.id];else got[q.id]=q.need;put('products/'+p.k,{...o,name:p.name,got}).then(ok=>ok||(x.checked=was))}
+  if(x.dataset.task){const t=S.tasks.get(x.dataset.task);const n={...clean(t),done:x.checked};delete n.doneBy;delete n.doneAt;if(x.checked&&me){n.doneBy=me;n.doneAt=Date.now()}put('tasks/'+x.dataset.task,n).then(ok=>ok||(x.checked=!!t.done))}
+  else if(x.dataset.who!==undefined){const id=x.dataset.who,t=S.tasks.get(id);put('tasks/'+id,{...clean(t),who:x.value}).then(ok=>ok||(x.value=t.who||''))}
+  else if(x.dataset.buy){const p=shop().find(p=>p.k===x.dataset.buy),ids=x.dataset.src.split(' '),src=p.src.filter(q=>ids.includes(q.id)),was=src.every(q=>q.ok),o=clean(S.products.get(p.k)||{}),got=o.got||{},by=o.by||{};
+    for(const q of src)if(was){delete got[q.id];delete by[q.id]}else{got[q.id]=q.need;if(!q.ok&&me)by[q.id]={u:me,t:Date.now()}}put('products/'+p.k,{...o,name:p.name,got,by}).then(ok=>ok||(x.checked=was))}
   else if(x.id==='pCat'){const k=x.dataset.id,o=S.products.get(k)||{};put('products/'+k,{got:{},...clean(o),cat:x.value})}
   else if(['grpBy','fDish','hide'].includes(x.id)){try{localStorage.swieta=JSON.stringify({g:$('#grpBy').value,h:$('#hide').checked,d:sDay})}catch{}render()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=i=>$('#'+i).value.trim(),btn=f.querySelector('.go');
@@ -420,10 +441,12 @@ function reopen(){const f=pend;if(!f||cur){pend=null;return}pend=null;f.kind==='
 
 (async()=>{
   try{const p=JSON.parse(localStorage.swieta||'{}');if(p.g)$('#grpBy').value=p.g;$('#hide').checked=!!p.h;sDay=p.d||''}catch{}
+  try{wF=localStorage.swietaKto||''}catch{}
   route();render();
   const slow=setTimeout(()=>msg('Nie mogę się jeszcze połączyć z danymi. Próbuję dalej.'),10000);
   db=await(window.claude?.use?.('db')??null);
   if(!db){clearTimeout(slow);return msg('Dane są niedostępne. Odśwież stronę.')}
+  me=window.__me||'';
   for(const c of Object.keys(S))db.collection(c).onSnapshot(s=>{S[c]=new Map(s.docs.map(d=>[d.id,d.data()]));got[c]=got[c]||!s.metadata.fromCache;
     if(!live&&Object.keys(S).every(k=>got[k])){live=true;clearTimeout(slow);msg('')}
     render();if(live){reopen();if(!seen){seen=1;const st=$('#strip'),n=st.querySelector('.now');if(n)st.scrollLeft=n.offsetLeft-st.offsetLeft-4}}},()=>{clearTimeout(slow);live=false;msg('Połączenie z danymi zostało przerwane. Otwórz stronę ponownie.')});
@@ -431,7 +454,7 @@ function reopen(){const f=pend;if(!f||cur){pend=null;return}pend=null;f.kind==='
 let day0=today();setInterval(()=>{if(today()!==day0){day0=today();render()}},60000);
 })();
 </script>
-<script src="config.js?v=2"></script>
-<script src="cloud.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="cloud.js?v=3"></script>
 </body>
 </html>

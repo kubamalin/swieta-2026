@@ -55,8 +55,27 @@ function start() {
     $('gate').hidden = true; $('acc').hidden = false;
     $('accWho').textContent = mail + (role === 'owner' ? ', właściciel' : role === 'edit' ? ', może edytować' : ', tylko podgląd');
     if (role === 'owner') owner(mail);
-    window.__dbReady(db);
+    window.__me = mail; person(u, mail, role); window.__dbReady(db);
   });
+
+  // people/<mail>: imię, którym podpisujemy etapy i zakupy; widzą je wszyscy z dostępem
+  const people = collection(fs, root + 'people');
+  const guess = m => { const n = m.split('@')[0].split(/[._\d+-]/)[0] || m; return n[0].toUpperCase() + n.slice(1); };
+  function person(u, mail, role) {
+    const ref = doc(people, mail); let name = '', first = true;
+    const own = (u.displayName || '').trim().split(/\s+/)[0] || guess(mail);
+    onSnapshot(ref, s => {
+      const d = s.exists() ? s.data() : null; name = d?.name || own;
+      if (first && role !== 'view' && !s.metadata.fromCache) { first = false; if (!d || d.auto) setDoc(ref, {name: own}).catch(() => {}); }
+    }, () => {});
+    $('accNm').hidden = role === 'view';
+    $('accNm').onclick = () => { $('nmI').value = name || own; $('nmM').hidden = true; $('nmD').showModal(); };
+    $('nmX').onclick = () => $('nmD').close();
+    $('nmF').onsubmit = async e => {
+      e.preventDefault(); e.stopPropagation(); const v = $('nmI').value.trim(); if (!v) return;
+      try { await settle(setDoc(ref, {name: v})); $('nmD').close(); } catch { $('nmM').textContent = 'Nie udało się zapisać. Spróbuj jeszcze raz.'; $('nmM').hidden = false; }
+    };
+  }
 
   function owner(me) {
     const dlg = $('accD'), list = $('accL'), say = m => { $('accM').textContent = m; };
@@ -71,16 +90,24 @@ function start() {
         const r = document.createElement('div'), n = document.createElement('span'), sel = document.createElement('select'), del = document.createElement('button');
         r.className = 'accR'; n.textContent = d.id; sel.className = 'fld'; sel.setAttribute('aria-label', 'Uprawnienia: ' + d.id);
         sel.append(new Option('Może edytować', 'edit'), new Option('Tylko podgląd', 'view')); sel.value = d.data().role;
-        sel.onchange = () => run(setDoc(doc(access, d.id), {role: sel.value}), 'Zmieniono uprawnienia: ' + d.id);
-        del.type = 'button'; del.className = 'btn sm'; del.textContent = 'Usuń'; del.onclick = () => run(deleteDoc(doc(access, d.id)), 'Odebrano dostęp: ' + d.id);
+        sel.onchange = () => { seat(d.id, sel.value === 'edit'); run(setDoc(doc(access, d.id), {role: sel.value}), 'Zmieniono uprawnienia: ' + d.id); };
+        del.type = 'button'; del.className = 'btn sm'; del.textContent = 'Usuń'; del.onclick = () => { seat(d.id, false); run(deleteDoc(doc(access, d.id)), 'Odebrano dostęp: ' + d.id); };
         r.append(n, sel, del); list.append(r);
       });
     }, () => say('Nie udało się wczytać listy osób.'));
+    const seat = async (m, on) => {
+      try {
+        const s = await getDocFromServer(doc(people, m));
+        if (on && !s.exists()) await setDoc(doc(people, m), {name: guess(m), auto: true});
+        else if (s.exists() && !!s.data().off === on) { const {off, ...d} = s.data(); await setDoc(doc(people, m), on ? d : {...d, off: true}); }
+      } catch {}
+    };
+    getDocsFromServer(access).then(s => s.docs.forEach(d => seat(d.id, d.data().role === 'edit'))).catch(() => {});
     $('accF').onsubmit = e => {
       e.preventDefault(); e.stopPropagation();
       const m = $('accE').value.trim().toLowerCase(); if (!m) return;
       if (m === me) return say('To Twój adres, masz już pełny dostęp.');
-      run(setDoc(doc(access, m), {role: $('accN').value}), 'Dodano: ' + m + '. Teraz wyślij tej osobie link.'); $('accE').value = '';
+      run(setDoc(doc(access, m), {role: $('accN').value}), 'Dodano: ' + m + '. Teraz wyślij tej osobie link.'); $('accE').value = ''; seat(m, $('accN').value === 'edit');
     };
     // kopia danych: pobranie i wczytanie
     const all = async () => { const o = {}; for (const c of COLS) (await getDocs(collection(fs, root + c))).forEach(d => { o[c + '/' + d.id] = d.data(); }); return o; };
